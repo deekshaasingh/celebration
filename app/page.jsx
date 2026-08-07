@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import IntroScreen from '../components/IntroScreen';
 import EnvelopeReveal from '../components/EnvelopeReveal';
@@ -13,11 +13,17 @@ import { HIS_NAME, NICKNAME } from '../config';
 
 export default function Home() {
   const [phase, setPhase] = useState('intro'); // intro -> envelope -> journey
+  const musicRef = useRef(null);
 
   return (
     <main className="grain relative min-h-screen bg-void">
-      <BackgroundMusic />
-      {phase === 'intro' && <IntroScreen onEnter={() => setPhase('envelope')} />}
+      <BackgroundMusic ref={musicRef} />
+      {phase === 'intro' && (
+        <IntroScreen
+          onEnter={() => setPhase('envelope')}
+          onFirstTouch={() => musicRef.current?.play()}
+        />
+      )}
       {phase === 'envelope' && <EnvelopeReveal onDone={() => setPhase('journey')} />}
 
       {phase === 'journey' && (

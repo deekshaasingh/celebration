@@ -1,49 +1,57 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
 /**
  * Plays the anniversary song in the background.
  *
- * Browsers block audio with sound from autoplaying until the visitor has
- * interacted with the page at least once — this is a browser rule, not
- * something a website can override. So this component:
- *   1. Tries to start the song the instant it mounts (works in some
- *      browsers / PWA contexts).
- *   2. If that's blocked, it starts the song on the very first interaction
- *      anywhere on the page — which, on this site, is the "press and hold
- *      to enter" button. So in practice the song starts the moment someone
- *      starts pressing ENTER, and then plays straight through.
+ * Browsers block audio-with-sound from autoplaying until the visitor has
+ * interacted with the page — this is a browser rule, not something a
+ * website can override, and mobile browsers (iOS Safari especially) are
+ * strict about it: play() only "counts" if it's called synchronously,
+ * directly inside a real gesture handler (a tap/click), not from a
+ * window-level listener added separately or after any delay.
  *
- * It's mounted once in app/page.jsx and never unmounts as the page moves
+ * So this component exposes a `play()` method via ref. The actual call to
+ * that method happens inside the ENTER button's own onPointerDown handler
+ * in IntroScreen — the real native tap — which is the most reliable place
+ * across both desktop and mobile browsers.
+ *
+ * It also tries to play immediately on mount as a bonus (works in some
+ * contexts, e.g. already-installed PWAs), and falls back to window-level
+ * listeners as a second safety net, but the ref-based call from the
+ * button is what actually makes it work reliably on phones.
+ *
+ * Mounted once in app/page.jsx and never unmounts as the page moves
  * between phases (intro -> envelope -> journey), so the song is never
  * restarted or interrupted by navigation within the page.
  */
-export default function BackgroundMusic() {
+const BackgroundMusic = forwardRef(function BackgroundMusic(_props, ref) {
   const audioRef = useRef(null);
   const startedRef = useRef(false);
 
-  useEffect(() => {
+  const play = () => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || startedRef.current) return;
+    audio
+      .play()
+      .then(() => {
+        startedRef.current = true;
+      })
+      .catch(() => {
+        // Still blocked — will retry on the next interaction.
+      });
+  };
 
-    const tryPlay = () => {
-      if (startedRef.current) return;
-      audio
-        .play()
-        .then(() => {
-          startedRef.current = true;
-        })
-        .catch(() => {
-          // Autoplay was blocked — we'll retry on the first user interaction.
-        });
-    };
+  useImperativeHandle(ref, () => ({ play }));
 
-    // Attempt immediately on load.
-    tryPlay();
+  useEffect(() => {
+    // Bonus attempt on mount (works in some contexts).
+    play();
 
-    // Fallback: start on the first interaction anywhere on the page.
-    const onFirstInteraction = () => tryPlay();
+    // Fallback safety net for interactions that don't go through the
+    // exposed play() ref (e.g. if someone lands past the intro screen).
+    const onFirstInteraction = () => play();
     const events = ['pointerdown', 'keydown', 'touchstart'];
     events.forEach((evt) =>
       window.addEventListener(evt, onFirstInteraction, { once: true, passive: true })
@@ -59,7 +67,10 @@ export default function BackgroundMusic() {
       ref={audioRef}
       src="/audio/something-stupid.mp3"
       preload="auto"
+      playsInline
       // no `loop` — plays once, all the way through
     />
   );
-}
+});
+
+export default BackgroundMusic;

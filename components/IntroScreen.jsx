@@ -31,7 +31,7 @@ function playChime() {
   }
 }
 
-export default function IntroScreen({ onEnter }) {
+export default function IntroScreen({ onEnter, onFirstTouch }) {
   const [progress, setProgress] = useState(0);
   const [holding, setHolding] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -60,12 +60,15 @@ export default function IntroScreen({ onEnter }) {
   const startHold = useCallback(
     (e) => {
       e.preventDefault();
+      // Start the music here, synchronously, inside the real tap — this is
+      // the one spot mobile browsers reliably treat as "user initiated".
+      onFirstTouch?.();
       if (leaving) return;
       setHolding(true);
       startRef.current = performance.now();
       rafRef.current = requestAnimationFrame(tick);
     },
-    [tick, leaving]
+    [tick, leaving, onFirstTouch]
   );
 
   const circumference = 2 * Math.PI * 46;
